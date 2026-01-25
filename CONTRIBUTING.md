@@ -42,8 +42,7 @@ DATABASE_URL=postgres://user:pass@localhost:5432/db
 
 ```
 actions-pgroll/
-├── action.yml          # Main action (entry point)
-├── setup/action.yml    # Setup pgroll binary (used internally)
+├── action.yml          # Single action file (setup + commands)
 ├── .github/
 │   └── workflows/
 │       └── ci.yml      # CI workflow

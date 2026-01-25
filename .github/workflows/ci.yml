@@ -13,15 +13,10 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      - name: Validate action.yml files
+      - name: Validate action.yml
         run: |
-          for f in action.yml */action.yml; do
-            if [ -f "$f" ]; then
-              echo "Validating $f..."
-              # Basic YAML syntax check
-              python3 -c "import yaml; yaml.safe_load(open('$f'))"
-            fi
-          done
+          echo "Validating action.yml..."
+          python3 -c "import yaml; yaml.safe_load(open('action.yml'))"
 
   test-setup:
     name: Test Setup
@@ -32,53 +27,19 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      - name: Setup pgroll (latest)
-        uses: ./setup
-        id: setup
-
-      - name: Verify installation
-        run: |
-          pgroll --version
-          echo "Installed version: ${{ steps.setup.outputs.version }}"
-          echo "Binary path: ${{ steps.setup.outputs.path }}"
-
-      - name: Test cache hit
-        uses: ./setup
-        id: setup-cached
-
-      - name: Verify cached installation
-        run: pgroll --version
-
-  test-validate:
-    name: Test Validate
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-
-      - name: Setup pgroll
-        uses: ./setup
-
-      - name: Create valid migration
+      - name: Create test migration
+        shell: bash
         run: |
           mkdir -p test-migrations
-          cat > test-migrations/001_create_users.json << 'EOF'
+          cat > test-migrations/001_test.json << 'EOF'
           {
-            "name": "001_create_users",
+            "name": "001_test",
             "operations": [
               {
                 "create_table": {
-                  "name": "users",
+                  "name": "test_table",
                   "columns": [
-                    {
-                      "name": "id",
-                      "type": "serial",
-                      "pk": true
-                    },
-                    {
-                      "name": "name",
-                      "type": "text",
-                      "nullable": false
-                    }
+                    {"name": "id", "type": "serial", "pk": true}
                   ]
                 }
               }
@@ -86,11 +47,26 @@ jobs:
           }
           EOF
 
-      - name: Validate migration
+      - name: Test action (validates setup + command)
+        uses: ./
+        id: test
+        with:
+          command: validate
+          migration-file: test-migrations/001_test.json
+
+      - name: Verify outputs
+        shell: bash
+        run: |
+          echo "pgroll version: ${{ steps.test.outputs.pgroll-version }}"
+          echo "pgroll path: ${{ steps.test.outputs.pgroll-path }}"
+          echo "Valid: ${{ steps.test.outputs.valid }}"
+          pgroll --version
+
+      - name: Test cache hit
         uses: ./
         with:
           command: validate
-          migration-file: test-migrations/001_create_users.json
+          migration-file: test-migrations/001_test.json
 
   test-integration:
     name: Integration Tests
@@ -111,9 +87,6 @@ jobs:
 
     steps:
       - uses: actions/checkout@v4
-
-      - name: Setup pgroll
-        uses: ./setup
 
       - name: Create test migration
         run: |
@@ -143,13 +116,13 @@ jobs:
           }
           EOF
 
-      - name: Test init (unified)
+      - name: Test init
         uses: ./
         with:
           command: init
           postgres-url: postgres://postgres:postgres@localhost:5432/testdb
 
-      - name: Test status (unified)
+      - name: Test status
         uses: ./
         id: status-before
         with:
@@ -161,7 +134,7 @@ jobs:
           echo "Status: ${{ steps.status-before.outputs.status }}"
           echo "JSON: ${{ steps.status-before.outputs.json }}"
 
-      - name: Test start (unified)
+      - name: Test start
         uses: ./
         id: start
         with:
@@ -173,7 +146,7 @@ jobs:
         run: |
           echo "Version: ${{ steps.start.outputs.version }}"
 
-      - name: Test complete (unified)
+      - name: Test complete
         uses: ./
         with:
           command: complete
@@ -190,6 +163,76 @@ jobs:
         run: |
           echo "Status: ${{ steps.status-after.outputs.status }}"
           echo "Version: ${{ steps.status-after.outputs.version }}"
+
+  test-rollback:
+    name: Test Rollback
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: rollbackdb
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+        ports:
+          - 5432:5432
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Create test migration
+        run: |
+          mkdir -p migrations
+          cat > migrations/001_create_posts.json << 'EOF'
+          {
+            "name": "001_create_posts",
+            "operations": [
+              {
+                "create_table": {
+                  "name": "posts",
+                  "columns": [
+                    {"name": "id", "type": "serial", "pk": true},
+                    {"name": "title", "type": "text", "nullable": false}
+                  ]
+                }
+              }
+            ]
+          }
+          EOF
+
+      - name: Init
+        uses: ./
+        with:
+          command: init
+          postgres-url: postgres://postgres:postgres@localhost:5432/rollbackdb
+
+      - name: Start migration
+        uses: ./
+        with:
+          command: start
+          postgres-url: postgres://postgres:postgres@localhost:5432/rollbackdb
+          migration-file: migrations/001_create_posts.json
+
+      - name: Rollback migration
+        uses: ./
+        with:
+          command: rollback
+          postgres-url: postgres://postgres:postgres@localhost:5432/rollbackdb
+
+      - name: Verify rollback
+        uses: ./
+        id: status
+        with:
+          command: status
+          postgres-url: postgres://postgres:postgres@localhost:5432/rollbackdb
+
+      - name: Check status
+        run: |
+          echo "Status after rollback: ${{ steps.status.outputs.status }}"
 
   test-migrate:
     name: Test Migrate Command
@@ -210,9 +253,6 @@ jobs:
 
     steps:
       - uses: actions/checkout@v4
-
-      - name: Setup pgroll
-        uses: ./setup
 
       - name: Create multiple migrations
         run: |

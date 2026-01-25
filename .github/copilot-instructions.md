@@ -9,13 +9,12 @@ The action is implemented as composite actions (YAML-based, no compiled code).
 
 ```
 actions-pgroll/
-├── action.yml          # Main action (entry point with command routing)
-├── setup/action.yml    # Installs pgroll binary from GitHub releases (internal)
+├── action.yml          # Single action file (setup + command routing)
 ```
 
 ### Design Principles
 
-1. **Single entry point** - One action with `command` input for all pgroll operations
+1. **Single file** - One action.yml handles setup and all pgroll commands
 2. **Thin wrapper** - Mirrors pgroll CLI exactly, no extra orchestration
 3. **Secure by default** - Checksum verification, credential masking
 
@@ -50,7 +49,6 @@ act -j test-integration --secret-file .secrets
 ## File Patterns
 
 - `action.yml` - Main action definition
-- `setup/action.yml` - Setup action (used internally)
 - `.github/workflows/*.yml` - CI workflows
 - `examples/*.yml` - Example workflows for users
 

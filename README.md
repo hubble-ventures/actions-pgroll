@@ -43,6 +43,7 @@ A GitHub Action for [pgroll](https://pgroll.com), the PostgreSQL zero-downtime m
 |-------|----------|---------|-------------|
 | `command` | Yes | - | pgroll command to run |
 | `version` | No | `latest` | pgroll version to install |
+| `verify-checksum` | No | `true` | Verify binary checksum |
 | `postgres-url` | Varies | - | PostgreSQL connection URL |
 
 ### Command-Specific Inputs
@@ -70,6 +71,8 @@ A GitHub Action for [pgroll](https://pgroll.com), the PostgreSQL zero-downtime m
 | `valid` | validate | Validation result (`true`/`false`) |
 | `applied-count` | migrate | Number of migrations applied |
 | `file` | baseline | Path to generated baseline file |
+| `pgroll-version` | All | Installed pgroll version |
+| `pgroll-path` | All | Path to pgroll binary |
 
 ## Examples
 
@@ -200,6 +203,7 @@ jobs:
 
 ## Security
 
+- **Checksum verification** - Binary integrity verified via SHA256 (enabled by default)
 - **Never log database URLs** - Connection strings are masked in logs
 - **Use GitHub Secrets** - Always store `postgres-url` in repository secrets
 - **Least privilege** - Use a dedicated database role with minimal permissions
