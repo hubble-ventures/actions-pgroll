@@ -14,13 +14,22 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      - uses: hubble-ventures/actions-pgroll/setup@v1
+      # Install pgroll by validating the first migration file
+      # This makes pgroll available in PATH for subsequent steps
+      - name: Install pgroll and validate first migration
+        uses: hubble-ventures/actions-pgroll@v1
+        with:
+          command: validate
+          migration-file: migrations/001_initial.json  # Adjust to your first migration
 
+      # Validate remaining migration files using the CLI directly
       - name: Validate all migration files
         run: |
+          set -e
           for file in migrations/*.json; do
-            echo "Validating $file..."
+            echo "::group::Validating $file"
             pgroll validate "$file"
+            echo "::endgroup::"
           done
 
   # Optional: Test against a real database
