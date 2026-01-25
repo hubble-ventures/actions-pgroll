@@ -100,9 +100,6 @@ This action includes the following security measures:
 
 ## Scope
 
-This security policy covers:
-
-- The `hubble-ventures/actions-pgroll` GitHub Action
-- All sub-actions (setup, init, start, complete, rollback, status, validate, migrate, baseline)
+This security policy covers the `hubble-ventures/actions-pgroll` GitHub Action wrapper only.
 
 For security issues with pgroll itself, please report to the [xataio/pgroll](https://github.com/xataio/pgroll) repository.

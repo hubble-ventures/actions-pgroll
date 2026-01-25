@@ -1,5 +1,5 @@
 name: 'pgroll'
-description: 'Run pgroll commands for PostgreSQL zero-downtime migrations'
+description: 'GitHub Action wrapper for the pgroll CLI - PostgreSQL zero-downtime migrations by Xata'
 author: 'Hubble Ventures'
 
 branding:

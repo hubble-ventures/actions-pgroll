@@ -8,8 +8,9 @@ alwaysApply: true
 
 ## Project Overview
 
-This is a GitHub Action for [pgroll](https://pgroll.com), a PostgreSQL zero-downtime migration tool by Xata.
-The action is implemented as composite actions (YAML-based, no compiled code).
+This is a GitHub Action **wrapper** for [pgroll](https://pgroll.com), a PostgreSQL zero-downtime migration tool by Xata.
+The action provides a convenience layer for running pgroll in CI/CD workflows - all migration functionality comes from pgroll itself.
+Implemented as a composite action (YAML-based, no compiled code).
 
 ## Architecture
 
@@ -20,9 +21,10 @@ actions-pgroll/
 
 ### Design Principles
 
-1. **Single file** - One action.yml handles setup and all pgroll commands
-2. **Thin wrapper** - Mirrors pgroll CLI exactly, no extra orchestration
+1. **Thin wrapper** - Mirrors pgroll CLI exactly, adds no extra orchestration
+2. **Convenience layer** - Handles binary download, caching, and cross-platform setup
 3. **Secure by default** - Checksum verification, credential masking
+4. **Attribution** - All migration features are pgroll's; this action just makes it easy to use in GitHub Actions
 
 ## Key Technologies
 

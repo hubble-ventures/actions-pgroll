@@ -3,14 +3,18 @@
 [![CI](https://github.com/hubble-ventures/actions-pgroll/actions/workflows/ci.yml/badge.svg)](https://github.com/hubble-ventures/actions-pgroll/actions/workflows/ci.yml)
 [![License](https://img.shields.io/badge/License-Apache%202.0-blue.svg)](LICENSE)
 
-A GitHub Action for [pgroll](https://pgroll.com), the PostgreSQL zero-downtime migration tool by [Xata](https://xata.io).
+A GitHub Action wrapper for running [pgroll](https://pgroll.com) in your CI/CD workflows. pgroll is the PostgreSQL zero-downtime migration tool by [Xata](https://xata.io).
 
-## Features
+## What This Action Does
 
-- 🚀 **Zero-downtime migrations** - Run pgroll migrations in your CI/CD pipeline
-- 🔄 **Dual schema versions** - Serve old and new schemas simultaneously during migrations
-- ⏪ **Instant rollback** - Roll back active migrations instantly
-- 📦 **All pgroll commands** - Full support for init, start, complete, rollback, status, validate, migrate, and baseline
+This action is a thin convenience layer that:
+
+- **Installs pgroll** - Downloads and caches the official pgroll binary from [xataio/pgroll](https://github.com/xataio/pgroll) releases
+- **Verifies integrity** - Validates binary checksums for security
+- **Wraps CLI commands** - Provides GitHub Actions-friendly inputs and outputs for all pgroll commands
+- **Handles cross-platform setup** - Works on Linux, macOS, and Windows runners
+
+All migration functionality is provided by pgroll itself. For details on how pgroll works (zero-downtime migrations, dual schema versions, instant rollback, etc.), see the [pgroll documentation](https://pgroll.com/docs/latest/getting-started).
 
 ## Quick Start
 
