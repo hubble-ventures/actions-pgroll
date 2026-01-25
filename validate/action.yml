@@ -1,0 +1,55 @@
+name: 'pgroll validate'
+description: 'Validate migration file syntax'
+author: 'Hubble Ventures'
+
+branding:
+  icon: 'database'
+  color: 'blue'
+
+inputs:
+  migration-file:
+    description: 'Path to migration file'
+    required: true
+  postgres-url:
+    description: 'PostgreSQL connection URL (optional, for schema validation)'
+    required: false
+  schema:
+    description: 'Target schema'
+    required: false
+    default: 'public'
+
+outputs:
+  valid:
+    description: 'Validation result: "true" or "false"'
+    value: ${{ steps.validate.outputs.valid }}
+  errors:
+    description: 'Validation errors (if any)'
+    value: ${{ steps.validate.outputs.errors }}
+
+runs:
+  using: 'composite'
+  steps:
+    - name: Run pgroll validate
+      id: validate
+      shell: bash
+      env:
+        PGROLL_PG_URL: ${{ inputs.postgres-url }}
+      run: |
+        ARGS=""
+        
+        if [ -n "$PGROLL_PG_URL" ]; then
+          ARGS="$ARGS --postgres-url $PGROLL_PG_URL"
+          ARGS="$ARGS --schema ${{ inputs.schema }}"
+        fi
+        
+        if OUTPUT=$(pgroll validate $ARGS "${{ inputs.migration-file }}" 2>&1); then
+          echo "valid=true" >> $GITHUB_OUTPUT
+          echo "errors=" >> $GITHUB_OUTPUT
+          echo "✅ Migration file is valid"
+        else
+          echo "valid=false" >> $GITHUB_OUTPUT
+          echo "errors=$OUTPUT" >> $GITHUB_OUTPUT
+          echo "❌ Migration file validation failed:"
+          echo "$OUTPUT"
+          exit 1
+        fi

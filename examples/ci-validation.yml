@@ -1,0 +1,55 @@
+# Example: CI Validation Workflow
+# Validate migration files in pull requests
+
+name: Validate Migrations
+
+on:
+  pull_request:
+    paths:
+      - 'migrations/**'
+
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: hubble-ventures/actions-pgroll/setup@v1
+
+      - name: Validate all migration files
+        run: |
+          for file in migrations/*.json; do
+            echo "Validating $file..."
+            pgroll validate "$file"
+          done
+
+  # Optional: Test against a real database
+  test-migration:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: testdb
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+        ports:
+          - 5432:5432
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: hubble-ventures/actions-pgroll@v1
+        with:
+          command: init
+          postgres-url: postgres://postgres:postgres@localhost:5432/testdb
+
+      - uses: hubble-ventures/actions-pgroll@v1
+        with:
+          command: migrate
+          postgres-url: postgres://postgres:postgres@localhost:5432/testdb
+          migrations-dir: ./migrations

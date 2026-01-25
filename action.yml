@@ -1,0 +1,237 @@
+name: 'pgroll'
+description: 'Run pgroll commands for PostgreSQL zero-downtime migrations'
+author: 'Hubble Ventures'
+
+branding:
+  icon: 'database'
+  color: 'blue'
+
+inputs:
+  command:
+    description: 'pgroll command: init, start, complete, rollback, status, validate, migrate, baseline'
+    required: true
+  version:
+    description: 'pgroll version to install (e.g., "0.8.0" or "latest")'
+    required: false
+    default: 'latest'
+  postgres-url:
+    description: 'PostgreSQL connection URL'
+    required: false
+  migration-file:
+    description: 'Path to migration file (for start, validate)'
+    required: false
+  migrations-dir:
+    description: 'Path to migrations directory (for migrate, baseline)'
+    required: false
+  migration-name:
+    description: 'Migration name (for baseline)'
+    required: false
+  schema:
+    description: 'Target schema'
+    required: false
+    default: 'public'
+  pgroll-schema:
+    description: 'Schema name for pgroll internal state'
+    required: false
+    default: 'pgroll'
+  lock-timeout:
+    description: 'Lock timeout in milliseconds'
+    required: false
+    default: '500'
+  role:
+    description: 'PostgreSQL role for DDL operations'
+    required: false
+  complete:
+    description: 'Complete migration after start (for start command)'
+    required: false
+    default: 'false'
+  backfill-batch-size:
+    description: 'Number of rows per backfill batch'
+    required: false
+    default: '1000'
+  backfill-batch-delay:
+    description: 'Delay between backfill batches (e.g., "100ms", "1s")'
+    required: false
+    default: '0s'
+
+outputs:
+  version:
+    description: 'Schema version (context-dependent)'
+    value: ${{ steps.run.outputs.version }}
+  status:
+    description: 'Migration status (for status command)'
+    value: ${{ steps.run.outputs.status }}
+  json:
+    description: 'Full JSON output (for status command)'
+    value: ${{ steps.run.outputs.json }}
+  valid:
+    description: 'Validation result (for validate command)'
+    value: ${{ steps.run.outputs.valid }}
+  errors:
+    description: 'Validation errors (for validate command)'
+    value: ${{ steps.run.outputs.errors }}
+  applied-count:
+    description: 'Number of migrations applied (for migrate command)'
+    value: ${{ steps.run.outputs.applied-count }}
+  file:
+    description: 'Generated file path (for baseline command)'
+    value: ${{ steps.run.outputs.file }}
+
+runs:
+  using: 'composite'
+  steps:
+    - name: Setup pgroll
+      uses: hubble-ventures/actions-pgroll/setup@v1
+      with:
+        version: ${{ inputs.version }}
+
+    - name: Run pgroll command
+      id: run
+      shell: bash
+      env:
+        PGROLL_PG_URL: ${{ inputs.postgres-url }}
+      run: |
+        set -e
+        
+        COMMAND="${{ inputs.command }}"
+        
+        case "$COMMAND" in
+          init)
+            pgroll init \
+              --postgres-url "$PGROLL_PG_URL" \
+              --pgroll-schema "${{ inputs.pgroll-schema }}"
+            ;;
+          
+          start)
+            ARGS=""
+            ARGS="$ARGS --postgres-url $PGROLL_PG_URL"
+            ARGS="$ARGS --schema ${{ inputs.schema }}"
+            ARGS="$ARGS --pgroll-schema ${{ inputs.pgroll-schema }}"
+            ARGS="$ARGS --lock-timeout ${{ inputs.lock-timeout }}"
+            ARGS="$ARGS --backfill-batch-size ${{ inputs.backfill-batch-size }}"
+            ARGS="$ARGS --backfill-batch-delay ${{ inputs.backfill-batch-delay }}"
+            
+            if [ -n "${{ inputs.role }}" ]; then
+              ARGS="$ARGS --role ${{ inputs.role }}"
+            fi
+            
+            if [ "${{ inputs.complete }}" = "true" ]; then
+              ARGS="$ARGS --complete"
+            fi
+            
+            pgroll start $ARGS "${{ inputs.migration-file }}"
+            
+            VERSION=$(basename "${{ inputs.migration-file }}" .json)
+            echo "version=$VERSION" >> $GITHUB_OUTPUT
+            ;;
+          
+          complete)
+            pgroll complete \
+              --postgres-url "$PGROLL_PG_URL" \
+              --schema "${{ inputs.schema }}" \
+              --pgroll-schema "${{ inputs.pgroll-schema }}"
+            ;;
+          
+          rollback)
+            pgroll rollback \
+              --postgres-url "$PGROLL_PG_URL" \
+              --schema "${{ inputs.schema }}" \
+              --pgroll-schema "${{ inputs.pgroll-schema }}"
+            ;;
+          
+          status)
+            OUTPUT=$(pgroll status \
+              --postgres-url "$PGROLL_PG_URL" \
+              --schema "${{ inputs.schema }}" \
+              --pgroll-schema "${{ inputs.pgroll-schema }}" \
+              --format json)
+            
+            echo "$OUTPUT"
+            
+            SCHEMA=$(echo "$OUTPUT" | jq -r '.schema // empty')
+            VERSION=$(echo "$OUTPUT" | jq -r '.version // empty')
+            STATUS=$(echo "$OUTPUT" | jq -r '.status // empty')
+            
+            echo "schema=$SCHEMA" >> $GITHUB_OUTPUT
+            echo "version=$VERSION" >> $GITHUB_OUTPUT
+            echo "status=$STATUS" >> $GITHUB_OUTPUT
+            
+            JSON_ESCAPED=$(echo "$OUTPUT" | jq -c .)
+            echo "json=$JSON_ESCAPED" >> $GITHUB_OUTPUT
+            ;;
+          
+          validate)
+            ARGS=""
+            
+            if [ -n "$PGROLL_PG_URL" ]; then
+              ARGS="$ARGS --postgres-url $PGROLL_PG_URL"
+              ARGS="$ARGS --schema ${{ inputs.schema }}"
+            fi
+            
+            if OUTPUT=$(pgroll validate $ARGS "${{ inputs.migration-file }}" 2>&1); then
+              echo "valid=true" >> $GITHUB_OUTPUT
+              echo "errors=" >> $GITHUB_OUTPUT
+              echo "✅ Migration file is valid"
+            else
+              echo "valid=false" >> $GITHUB_OUTPUT
+              echo "errors=$OUTPUT" >> $GITHUB_OUTPUT
+              echo "❌ Migration file validation failed:"
+              echo "$OUTPUT"
+              exit 1
+            fi
+            ;;
+          
+          migrate)
+            ARGS=""
+            ARGS="$ARGS --postgres-url $PGROLL_PG_URL"
+            ARGS="$ARGS --schema ${{ inputs.schema }}"
+            ARGS="$ARGS --pgroll-schema ${{ inputs.pgroll-schema }}"
+            ARGS="$ARGS --lock-timeout ${{ inputs.lock-timeout }}"
+            ARGS="$ARGS --backfill-batch-size ${{ inputs.backfill-batch-size }}"
+            ARGS="$ARGS --backfill-batch-delay ${{ inputs.backfill-batch-delay }}"
+            
+            if [ -n "${{ inputs.role }}" ]; then
+              ARGS="$ARGS --role ${{ inputs.role }}"
+            fi
+            
+            OUTPUT=$(pgroll migrate $ARGS "${{ inputs.migrations-dir }}" 2>&1)
+            echo "$OUTPUT"
+            
+            APPLIED=$(echo "$OUTPUT" | grep -c "applied" || echo "0")
+            echo "applied-count=$APPLIED" >> $GITHUB_OUTPUT
+            
+            STATUS_OUTPUT=$(pgroll status \
+              --postgres-url "$PGROLL_PG_URL" \
+              --schema "${{ inputs.schema }}" \
+              --pgroll-schema "${{ inputs.pgroll-schema }}" \
+              --format json 2>&1 || echo "{}")
+            
+            VERSION=$(echo "$STATUS_OUTPUT" | jq -r '.version // empty')
+            echo "version=$VERSION" >> $GITHUB_OUTPUT
+            ;;
+          
+          baseline)
+            OUTPUT_DIR="${{ inputs.migrations-dir }}"
+            if [ -z "$OUTPUT_DIR" ]; then
+              OUTPUT_DIR="."
+            fi
+            mkdir -p "$OUTPUT_DIR"
+            
+            pgroll baseline \
+              --postgres-url "$PGROLL_PG_URL" \
+              --schema "${{ inputs.schema }}" \
+              --pgroll-schema "${{ inputs.pgroll-schema }}" \
+              --output-dir "$OUTPUT_DIR" \
+              "${{ inputs.migration-name }}"
+            
+            FILE="$OUTPUT_DIR/${{ inputs.migration-name }}.json"
+            echo "file=$FILE" >> $GITHUB_OUTPUT
+            echo "✅ Baseline migration created: $FILE"
+            ;;
+          
+          *)
+            echo "::error::Unknown command: $COMMAND"
+            echo "Valid commands: init, start, complete, rollback, status, validate, migrate, baseline"
+            exit 1
+            ;;
+        esac

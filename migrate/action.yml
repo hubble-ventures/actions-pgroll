@@ -1,0 +1,84 @@
+name: 'pgroll migrate'
+description: 'Apply all pending migrations (start + complete)'
+author: 'Hubble Ventures'
+
+branding:
+  icon: 'database'
+  color: 'blue'
+
+inputs:
+  postgres-url:
+    description: 'PostgreSQL connection URL'
+    required: true
+  migrations-dir:
+    description: 'Directory containing migration files'
+    required: true
+  schema:
+    description: 'Target schema'
+    required: false
+    default: 'public'
+  pgroll-schema:
+    description: 'Schema name for pgroll internal state'
+    required: false
+    default: 'pgroll'
+  lock-timeout:
+    description: 'Lock timeout in milliseconds'
+    required: false
+    default: '500'
+  role:
+    description: 'PostgreSQL role for DDL operations'
+    required: false
+  backfill-batch-size:
+    description: 'Number of rows per backfill batch'
+    required: false
+    default: '1000'
+  backfill-batch-delay:
+    description: 'Delay between backfill batches (e.g., "100ms", "1s")'
+    required: false
+    default: '0s'
+
+outputs:
+  applied-count:
+    description: 'Number of migrations applied'
+    value: ${{ steps.migrate.outputs.applied-count }}
+  version:
+    description: 'Final schema version'
+    value: ${{ steps.migrate.outputs.version }}
+
+runs:
+  using: 'composite'
+  steps:
+    - name: Run pgroll migrate
+      id: migrate
+      shell: bash
+      env:
+        PGROLL_PG_URL: ${{ inputs.postgres-url }}
+      run: |
+        ARGS=""
+        ARGS="$ARGS --postgres-url $PGROLL_PG_URL"
+        ARGS="$ARGS --schema ${{ inputs.schema }}"
+        ARGS="$ARGS --pgroll-schema ${{ inputs.pgroll-schema }}"
+        ARGS="$ARGS --lock-timeout ${{ inputs.lock-timeout }}"
+        ARGS="$ARGS --backfill-batch-size ${{ inputs.backfill-batch-size }}"
+        ARGS="$ARGS --backfill-batch-delay ${{ inputs.backfill-batch-delay }}"
+        
+        if [ -n "${{ inputs.role }}" ]; then
+          ARGS="$ARGS --role ${{ inputs.role }}"
+        fi
+        
+        OUTPUT=$(pgroll migrate $ARGS "${{ inputs.migrations-dir }}" 2>&1)
+        echo "$OUTPUT"
+        
+        # Count applied migrations from output
+        APPLIED=$(echo "$OUTPUT" | grep -c "applied" || echo "0")
+        echo "applied-count=$APPLIED" >> $GITHUB_OUTPUT
+        
+        # Get final version from status
+        STATUS_OUTPUT=$(pgroll status \
+          --postgres-url "$PGROLL_PG_URL" \
+          --schema "${{ inputs.schema }}" \
+          --pgroll-schema "${{ inputs.pgroll-schema }}" \
+          --format json 2>&1 || echo "{}")
+        
+        VERSION=$(echo "$STATUS_OUTPUT" | jq -r '.version // empty')
+        echo "version=$VERSION" >> $GITHUB_OUTPUT

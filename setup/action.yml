@@ -1,0 +1,111 @@
+name: 'Setup pgroll'
+description: 'Install pgroll CLI for PostgreSQL zero-downtime migrations'
+author: 'Hubble Ventures'
+
+branding:
+  icon: 'database'
+  color: 'blue'
+
+inputs:
+  version:
+    description: 'pgroll version to install (e.g., "0.8.0" or "latest")'
+    required: false
+    default: 'latest'
+  token:
+    description: 'GitHub token for API requests (avoids rate limiting)'
+    required: false
+    default: ${{ github.token }}
+
+outputs:
+  version:
+    description: 'Installed pgroll version'
+    value: ${{ steps.install.outputs.version }}
+  path:
+    description: 'Path to pgroll binary'
+    value: ${{ steps.install.outputs.path }}
+
+runs:
+  using: 'composite'
+  steps:
+    - name: Determine platform
+      id: platform
+      shell: bash
+      run: |
+        OS="${{ runner.os }}"
+        ARCH="${{ runner.arch }}"
+        
+        case "$OS" in
+          Linux)   PLATFORM_OS="linux" ;;
+          macOS)   PLATFORM_OS="darwin" ;;
+          Windows) PLATFORM_OS="windows" ;;
+          *) echo "::error::Unsupported OS: $OS"; exit 1 ;;
+        esac
+        
+        case "$ARCH" in
+          X64)   PLATFORM_ARCH="amd64" ;;
+          ARM64) PLATFORM_ARCH="arm64" ;;
+          *) echo "::error::Unsupported architecture: $ARCH"; exit 1 ;;
+        esac
+        
+        echo "os=$PLATFORM_OS" >> $GITHUB_OUTPUT
+        echo "arch=$PLATFORM_ARCH" >> $GITHUB_OUTPUT
+
+    - name: Get version
+      id: version
+      shell: bash
+      env:
+        GH_TOKEN: ${{ inputs.token }}
+      run: |
+        VERSION="${{ inputs.version }}"
+        if [ "$VERSION" = "latest" ]; then
+          VERSION=$(curl -s https://api.github.com/repos/xataio/pgroll/releases/latest | grep '"tag_name":' | sed -E 's/.*"v([^"]+)".*/\1/')
+          if [ -z "$VERSION" ]; then
+            echo "::error::Failed to fetch latest pgroll version"
+            exit 1
+          fi
+        fi
+        # Remove 'v' prefix if present
+        VERSION="${VERSION#v}"
+        echo "version=$VERSION" >> $GITHUB_OUTPUT
+
+    - name: Cache pgroll
+      id: cache
+      uses: actions/cache@v4
+      with:
+        path: ${{ runner.tool_cache }}/pgroll/${{ steps.version.outputs.version }}
+        key: pgroll-${{ steps.version.outputs.version }}-${{ steps.platform.outputs.os }}-${{ steps.platform.outputs.arch }}
+
+    - name: Download pgroll
+      if: steps.cache.outputs.cache-hit != 'true'
+      shell: bash
+      run: |
+        VERSION="${{ steps.version.outputs.version }}"
+        OS="${{ steps.platform.outputs.os }}"
+        ARCH="${{ steps.platform.outputs.arch }}"
+        
+        # pgroll release asset naming: pgroll_{version}_{os}_{arch}.tar.gz
+        DOWNLOAD_URL="https://github.com/xataio/pgroll/releases/download/v${VERSION}/pgroll_${VERSION}_${OS}_${ARCH}.tar.gz"
+        
+        echo "Downloading pgroll v${VERSION} from ${DOWNLOAD_URL}"
+        
+        INSTALL_DIR="${{ runner.tool_cache }}/pgroll/${VERSION}"
+        mkdir -p "$INSTALL_DIR"
+        
+        curl -sL "$DOWNLOAD_URL" | tar xz -C "$INSTALL_DIR"
+        
+        # Make binary executable
+        chmod +x "$INSTALL_DIR/pgroll"
+        
+        echo "pgroll v${VERSION} installed to $INSTALL_DIR"
+
+    - name: Add to PATH
+      id: install
+      shell: bash
+      run: |
+        INSTALL_DIR="${{ runner.tool_cache }}/pgroll/${{ steps.version.outputs.version }}"
+        echo "$INSTALL_DIR" >> $GITHUB_PATH
+        echo "version=${{ steps.version.outputs.version }}" >> $GITHUB_OUTPUT
+        echo "path=$INSTALL_DIR/pgroll" >> $GITHUB_OUTPUT
+        
+        # Verify installation
+        "$INSTALL_DIR/pgroll" --version

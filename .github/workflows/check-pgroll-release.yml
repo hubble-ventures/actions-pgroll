@@ -1,0 +1,32 @@
+name: Check pgroll Release
+
+on:
+  schedule:
+    # Run every Monday at 9am UTC
+    - cron: '0 9 * * 1'
+  workflow_dispatch:
+
+jobs:
+  check:
+    name: Check for new pgroll version
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Get latest pgroll version
+        id: latest
+        run: |
+          VERSION=$(curl -s https://api.github.com/repos/xataio/pgroll/releases/latest | jq -r '.tag_name')
+          echo "version=$VERSION" >> $GITHUB_OUTPUT
+          echo "Latest pgroll version: $VERSION"
+
+      - name: Test latest version works
+        uses: ./setup
+        with:
+          version: latest
+
+      - name: Verify
+        run: |
+          INSTALLED=$(pgroll --version | head -1)
+          echo "Installed: $INSTALLED"
+          echo "Expected: ${{ steps.latest.outputs.version }}"

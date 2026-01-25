@@ -1,0 +1,44 @@
+name: 'pgroll rollback'
+description: 'Roll back an active migration'
+author: 'Hubble Ventures'
+
+branding:
+  icon: 'database'
+  color: 'blue'
+
+inputs:
+  postgres-url:
+    description: 'PostgreSQL connection URL'
+    required: true
+  schema:
+    description: 'Target schema'
+    required: false
+    default: 'public'
+  pgroll-schema:
+    description: 'Schema name for pgroll internal state'
+    required: false
+    default: 'pgroll'
+
+outputs:
+  version:
+    description: 'Rolled back to version'
+    value: ${{ steps.rollback.outputs.version }}
+
+runs:
+  using: 'composite'
+  steps:
+    - name: Run pgroll rollback
+      id: rollback
+      shell: bash
+      env:
+        PGROLL_PG_URL: ${{ inputs.postgres-url }}
+      run: |
+        OUTPUT=$(pgroll rollback \
+          --postgres-url "$PGROLL_PG_URL" \
+          --schema "${{ inputs.schema }}" \
+          --pgroll-schema "${{ inputs.pgroll-schema }}" 2>&1)
+        echo "$OUTPUT"
+        
+        # Try to extract version from output
+        VERSION=$(echo "$OUTPUT" | grep -oP 'version[:\s]+\K[^\s]+' || echo "")
+        echo "version=$VERSION" >> $GITHUB_OUTPUT

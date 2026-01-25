@@ -1,0 +1,56 @@
+name: 'pgroll baseline'
+description: 'Create baseline migration for existing database'
+author: 'Hubble Ventures'
+
+branding:
+  icon: 'database'
+  color: 'blue'
+
+inputs:
+  postgres-url:
+    description: 'PostgreSQL connection URL'
+    required: true
+  migration-name:
+    description: 'Name for the baseline migration'
+    required: true
+  migrations-dir:
+    description: 'Output directory for baseline file'
+    required: false
+    default: '.'
+  schema:
+    description: 'Target schema'
+    required: false
+    default: 'public'
+  pgroll-schema:
+    description: 'Schema name for pgroll internal state'
+    required: false
+    default: 'pgroll'
+
+outputs:
+  file:
+    description: 'Path to generated baseline file'
+    value: ${{ steps.baseline.outputs.file }}
+
+runs:
+  using: 'composite'
+  steps:
+    - name: Run pgroll baseline
+      id: baseline
+      shell: bash
+      env:
+        PGROLL_PG_URL: ${{ inputs.postgres-url }}
+      run: |
+        OUTPUT_DIR="${{ inputs.migrations-dir }}"
+        mkdir -p "$OUTPUT_DIR"
+        
+        pgroll baseline \
+          --postgres-url "$PGROLL_PG_URL" \
+          --schema "${{ inputs.schema }}" \
+          --pgroll-schema "${{ inputs.pgroll-schema }}" \
+          --output-dir "$OUTPUT_DIR" \
+          "${{ inputs.migration-name }}"
+        
+        # The output file will be named after the migration
+        FILE="$OUTPUT_DIR/${{ inputs.migration-name }}.json"
+        echo "file=$FILE" >> $GITHUB_OUTPUT
+        echo "✅ Baseline migration created: $FILE"
