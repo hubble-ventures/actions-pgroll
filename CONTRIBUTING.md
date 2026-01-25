@@ -42,16 +42,8 @@ DATABASE_URL=postgres://user:pass@localhost:5432/db
 
 ```
 actions-pgroll/
-├── action.yml          # Unified action (main entry point)
-├── setup/action.yml    # Setup pgroll binary
-├── init/action.yml     # pgroll init command
-├── start/action.yml    # pgroll start command
-├── complete/action.yml # pgroll complete command
-├── rollback/action.yml # pgroll rollback command
-├── status/action.yml   # pgroll status command
-├── validate/action.yml # pgroll validate command
-├── migrate/action.yml  # pgroll migrate command
-├── baseline/action.yml # pgroll baseline command
+├── action.yml          # Main action (entry point)
+├── setup/action.yml    # Setup pgroll binary (used internally)
 ├── .github/
 │   └── workflows/
 │       └── ci.yml      # CI workflow
@@ -62,15 +54,15 @@ actions-pgroll/
 
 ### Adding a New Input
 
-1. Add the input to both the unified `action.yml` and the relevant command action
+1. Add the input to `action.yml`
 2. Update the README.md with the new input
 3. Add tests in `.github/workflows/ci.yml`
 
-### Modifying an Action
+### Modifying the Action
 
 1. Keep changes minimal and focused
 2. Ensure backwards compatibility
-3. Test both unified and modular usage
+3. Test all affected commands
 
 ### Code Style
 

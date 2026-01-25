@@ -86,15 +86,10 @@ jobs:
           }
           EOF
 
-      - name: Validate migration (unified action)
+      - name: Validate migration
         uses: ./
         with:
           command: validate
-          migration-file: test-migrations/001_create_users.json
-
-      - name: Validate migration (modular action)
-        uses: ./validate
-        with:
           migration-file: test-migrations/001_create_users.json
 
   test-integration:
@@ -196,89 +191,6 @@ jobs:
           echo "Status: ${{ steps.status-after.outputs.status }}"
           echo "Version: ${{ steps.status-after.outputs.version }}"
 
-  test-modular-actions:
-    name: Test Modular Actions
-    runs-on: ubuntu-latest
-    services:
-      postgres:
-        image: postgres:16
-        env:
-          POSTGRES_PASSWORD: postgres
-          POSTGRES_DB: modulardb
-        options: >-
-          --health-cmd pg_isready
-          --health-interval 10s
-          --health-timeout 5s
-          --health-retries 5
-        ports:
-          - 5432:5432
-
-    steps:
-      - uses: actions/checkout@v4
-
-      - name: Setup pgroll
-        uses: ./setup
-
-      - name: Create test migration
-        run: |
-          mkdir -p migrations
-          cat > migrations/001_add_posts.json << 'EOF'
-          {
-            "name": "001_add_posts",
-            "operations": [
-              {
-                "create_table": {
-                  "name": "posts",
-                  "columns": [
-                    {
-                      "name": "id",
-                      "type": "serial",
-                      "pk": true
-                    },
-                    {
-                      "name": "title",
-                      "type": "text",
-                      "nullable": false
-                    }
-                  ]
-                }
-              }
-            ]
-          }
-          EOF
-
-      - name: Init (modular)
-        uses: ./init
-        with:
-          postgres-url: postgres://postgres:postgres@localhost:5432/modulardb
-
-      - name: Status (modular)
-        uses: ./status
-        with:
-          postgres-url: postgres://postgres:postgres@localhost:5432/modulardb
-
-      - name: Start (modular)
-        uses: ./start
-        with:
-          postgres-url: postgres://postgres:postgres@localhost:5432/modulardb
-          migration-file: migrations/001_add_posts.json
-
-      - name: Rollback (modular)
-        uses: ./rollback
-        with:
-          postgres-url: postgres://postgres:postgres@localhost:5432/modulardb
-
-      - name: Start again for complete test
-        uses: ./start
-        with:
-          postgres-url: postgres://postgres:postgres@localhost:5432/modulardb
-          migration-file: migrations/001_add_posts.json
-
-      - name: Complete (modular)
-        uses: ./complete
-        with:
-          postgres-url: postgres://postgres:postgres@localhost:5432/modulardb
-
   test-migrate:
     name: Test Migrate Command
     runs-on: ubuntu-latest
@@ -342,14 +254,16 @@ jobs:
           EOF
 
       - name: Init
-        uses: ./init
+        uses: ./
         with:
+          command: init
           postgres-url: postgres://postgres:postgres@localhost:5432/migratedb
 
       - name: Migrate all
-        uses: ./migrate
+        uses: ./
         id: migrate
         with:
+          command: migrate
           postgres-url: postgres://postgres:postgres@localhost:5432/migratedb
           migrations-dir: ./migrations
 

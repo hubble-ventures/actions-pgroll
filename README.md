@@ -14,27 +14,10 @@ A GitHub Action for [pgroll](https://pgroll.com), the PostgreSQL zero-downtime m
 
 ## Quick Start
 
-### Unified Action (Recommended)
-
-Use the unified action with the `command` input:
-
 ```yaml
 - uses: hubble-ventures/actions-pgroll@v1
   with:
     command: migrate
-    postgres-url: ${{ secrets.DATABASE_URL }}
-    migrations-dir: ./migrations
-```
-
-### Modular Actions
-
-Or use individual actions for more control:
-
-```yaml
-- uses: hubble-ventures/actions-pgroll/setup@v1
-
-- uses: hubble-ventures/actions-pgroll/migrate@v1
-  with:
     postgres-url: ${{ secrets.DATABASE_URL }}
     migrations-dir: ./migrations
 ```

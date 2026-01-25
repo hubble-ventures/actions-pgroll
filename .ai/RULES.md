@@ -9,23 +9,15 @@ The action is implemented as composite actions (YAML-based, no compiled code).
 
 ```
 actions-pgroll/
-├── action.yml          # Unified action (main entry point with command routing)
-├── setup/action.yml    # Installs pgroll binary from GitHub releases
-├── init/action.yml     # pgroll init - Initialize internal state
-├── start/action.yml    # pgroll start - Start migration (dual schema)
-├── complete/action.yml # pgroll complete - Complete active migration
-├── rollback/action.yml # pgroll rollback - Roll back active migration
-├── status/action.yml   # pgroll status - Get migration status
-├── validate/action.yml # pgroll validate - Validate migration file
-├── migrate/action.yml  # pgroll migrate - Apply all pending migrations
-├── baseline/action.yml # pgroll baseline - Create baseline for existing DB
+├── action.yml          # Main action (entry point with command routing)
+├── setup/action.yml    # Installs pgroll binary from GitHub releases (internal)
 ```
 
 ### Design Principles
 
-1. **Thin wrappers** - Each action mirrors pgroll CLI exactly, no extra orchestration
-2. **Unified action** - Single entry point with `command` input for convenience
-3. **Modular actions** - Individual actions for complex workflows requiring granular control
+1. **Single entry point** - One action with `command` input for all pgroll operations
+2. **Thin wrapper** - Mirrors pgroll CLI exactly, no extra orchestration
+3. **Secure by default** - Checksum verification, credential masking
 
 ## Key Technologies
 
@@ -57,7 +49,8 @@ act -j test-integration --secret-file .secrets
 
 ## File Patterns
 
-- `*/action.yml` - Action definitions
+- `action.yml` - Main action definition
+- `setup/action.yml` - Setup action (used internally)
 - `.github/workflows/*.yml` - CI workflows
 - `examples/*.yml` - Example workflows for users
 
@@ -94,7 +87,7 @@ act -j test-integration --secret-file .secrets
 ## Testing
 
 Integration tests run against PostgreSQL 16 service container in GitHub Actions.
-Each action is tested both individually and through the unified action.
+Tests cover setup (Linux, macOS, Windows), validation, and full migration workflows.
 
 ## Release Process
 
