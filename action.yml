@@ -81,7 +81,7 @@ runs:
   using: 'composite'
   steps:
     - name: Setup pgroll
-      uses: hubble-ventures/actions-pgroll/setup@v1
+      uses: ./setup
       with:
         version: ${{ inputs.version }}
 

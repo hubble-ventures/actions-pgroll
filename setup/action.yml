@@ -8,13 +8,17 @@ branding:
 
 inputs:
   version:
-    description: 'pgroll version to install (e.g., "0.8.0" or "latest")'
+    description: 'pgroll version to install (e.g., "0.16.0" or "latest")'
     required: false
     default: 'latest'
   token:
     description: 'GitHub token for API requests (avoids rate limiting)'
     required: false
     default: ${{ github.token }}
+  verify-checksum:
+    description: 'Verify binary checksum (recommended for security)'
+    required: false
+    default: 'true'
 
 outputs:
   version:
@@ -34,18 +38,26 @@ runs:
         OS="${{ runner.os }}"
         ARCH="${{ runner.arch }}"
         
+        # Map runner OS to pgroll naming
         case "$OS" in
           Linux)   PLATFORM_OS="linux" ;;
-          macOS)   PLATFORM_OS="darwin" ;;
-          Windows) PLATFORM_OS="windows" ;;
+          macOS)   PLATFORM_OS="macos" ;;
+          Windows) PLATFORM_OS="win" ;;
           *) echo "::error::Unsupported OS: $OS"; exit 1 ;;
         esac
         
+        # Map runner arch to pgroll naming
         case "$ARCH" in
           X64)   PLATFORM_ARCH="amd64" ;;
           ARM64) PLATFORM_ARCH="arm64" ;;
           *) echo "::error::Unsupported architecture: $ARCH"; exit 1 ;;
         esac
+        
+        # Windows only supports amd64
+        if [ "$PLATFORM_OS" = "win" ] && [ "$PLATFORM_ARCH" = "arm64" ]; then
+          echo "::error::Windows ARM64 is not supported by pgroll"
+          exit 1
+        fi
         
         echo "os=$PLATFORM_OS" >> $GITHUB_OUTPUT
         echo "arch=$PLATFORM_ARCH" >> $GITHUB_OUTPUT
@@ -83,18 +95,61 @@ runs:
         OS="${{ steps.platform.outputs.os }}"
         ARCH="${{ steps.platform.outputs.arch }}"
         
-        # pgroll release asset naming: pgroll_{version}_{os}_{arch}.tar.gz
-        DOWNLOAD_URL="https://github.com/xataio/pgroll/releases/download/v${VERSION}/pgroll_${VERSION}_${OS}_${ARCH}.tar.gz"
+        # Determine binary name based on platform
+        if [ "$OS" = "win" ]; then
+          BINARY_NAME="pgroll.${OS}.${ARCH}.exe"
+          LOCAL_BINARY="pgroll.exe"
+        else
+          BINARY_NAME="pgroll.${OS}.${ARCH}"
+          LOCAL_BINARY="pgroll"
+        fi
+        
+        DOWNLOAD_URL="https://github.com/xataio/pgroll/releases/download/v${VERSION}/${BINARY_NAME}"
+        CHECKSUMS_URL="https://github.com/xataio/pgroll/releases/download/v${VERSION}/pgroll_${VERSION}_checksums.txt"
         
         echo "Downloading pgroll v${VERSION} from ${DOWNLOAD_URL}"
         
         INSTALL_DIR="${{ runner.tool_cache }}/pgroll/${VERSION}"
         mkdir -p "$INSTALL_DIR"
         
-        curl -sL "$DOWNLOAD_URL" | tar xz -C "$INSTALL_DIR"
+        # Download binary
+        curl -sL "$DOWNLOAD_URL" -o "$INSTALL_DIR/$LOCAL_BINARY"
         
-        # Make binary executable
-        chmod +x "$INSTALL_DIR/pgroll"
+        # Verify checksum if enabled
+        if [ "${{ inputs.verify-checksum }}" = "true" ]; then
+          echo "Verifying checksum..."
+          
+          # Download checksums file
+          CHECKSUMS=$(curl -sL "$CHECKSUMS_URL")
+          
+          # Extract expected checksum for our binary
+          EXPECTED_CHECKSUM=$(echo "$CHECKSUMS" | grep "$BINARY_NAME" | awk '{print $1}')
+          
+          if [ -z "$EXPECTED_CHECKSUM" ]; then
+            echo "::warning::Checksum not found for $BINARY_NAME, skipping verification"
+          else
+            # Calculate actual checksum
+            if command -v sha256sum &> /dev/null; then
+              ACTUAL_CHECKSUM=$(sha256sum "$INSTALL_DIR/$LOCAL_BINARY" | awk '{print $1}')
+            else
+              # macOS uses shasum
+              ACTUAL_CHECKSUM=$(shasum -a 256 "$INSTALL_DIR/$LOCAL_BINARY" | awk '{print $1}')
+            fi
+            
+            if [ "$EXPECTED_CHECKSUM" != "$ACTUAL_CHECKSUM" ]; then
+              echo "::error::Checksum verification failed!"
+              echo "Expected: $EXPECTED_CHECKSUM"
+              echo "Actual:   $ACTUAL_CHECKSUM"
+              rm -f "$INSTALL_DIR/$LOCAL_BINARY"
+              exit 1
+            fi
+            
+            echo "Checksum verified successfully"
+          fi
+        fi
+        
+        # Make binary executable (no-op on Windows but doesn't hurt)
+        chmod +x "$INSTALL_DIR/$LOCAL_BINARY"
         
         echo "pgroll v${VERSION} installed to $INSTALL_DIR"
 
@@ -102,10 +157,17 @@ runs:
       id: install
       shell: bash
       run: |
-        INSTALL_DIR="${{ runner.tool_cache }}/pgroll/${{ steps.version.outputs.version }}"
-        echo "$INSTALL_DIR" >> $GITHUB_PATH
-        echo "version=${{ steps.version.outputs.version }}" >> $GITHUB_OUTPUT
-        echo "path=$INSTALL_DIR/pgroll" >> $GITHUB_OUTPUT
+        VERSION="${{ steps.version.outputs.version }}"
+        INSTALL_DIR="${{ runner.tool_cache }}/pgroll/${VERSION}"
+        OS="${{ steps.platform.outputs.os }}"
         
-        # Verify installation
-        "$INSTALL_DIR/pgroll" --version
+        echo "$INSTALL_DIR" >> $GITHUB_PATH
+        echo "version=${VERSION}" >> $GITHUB_OUTPUT
+        
+        if [ "$OS" = "win" ]; then
+          echo "path=$INSTALL_DIR/pgroll.exe" >> $GITHUB_OUTPUT
+          "$INSTALL_DIR/pgroll.exe" --version
+        else
+          echo "path=$INSTALL_DIR/pgroll" >> $GITHUB_OUTPUT
+          "$INSTALL_DIR/pgroll" --version
+        fi
